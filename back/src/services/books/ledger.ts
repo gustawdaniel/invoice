@@ -120,6 +120,15 @@ function toPln(input: LedgerInput, currency: string, amount: number, date: strin
     return round(amount * rate);
 }
 
+// analytic account of a bank account: the last four digits of its number (130-1652), or for an account named without a
+// number (a Wise balance) its name without the owner in brackets (130-WISE-BUSINESS-PLN)
+export function bankAccount(name: string): string {
+    const digits = name.replace(/\D/g, '');
+    if (digits.length >= 4) return `130-${digits.slice(-4)}`;
+    const words = name.replace(/\(.*?\)/g, '').trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '');
+    return `130-${words.toUpperCase() || 'BANK'}`;
+}
+
 export function buildPostings(input: LedgerInput): { postings: Posting[]; warnings: Warning[] } {
     const warnings: Warning[] = [];
     const postings: Posting[] = [];
@@ -161,7 +170,7 @@ export function buildPostings(input: LedgerInput): { postings: Posting[]; warnin
         if (!inBooks(t.date)) continue;
         const source = `bank:${t.id}`;
         const amount = toPln(input, t.currency, t.amount, t.date, source, warnings);
-        const bank = `130-${t.account.replace(/\s/g, '').slice(-4)}`;
+        const bank = bankAccount(t.account);
         const other: Line[] = [];
         switch (t.kind) {
             case 'sale_payment':

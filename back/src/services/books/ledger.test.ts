@@ -1,5 +1,5 @@
 import {describe, expect, it} from "vitest";
-import {booksOfYear, buildPostings, LedgerInput, previousDay, statement, trialBalance} from "./ledger";
+import {bankAccount, booksOfYear, buildPostings, LedgerInput, previousDay, statement, trialBalance} from "./ledger";
 
 const base = (over: Partial<LedgerInput>): LedgerInput => ({
     bank: [], costs: [], invoices: [], journal: [],
@@ -19,6 +19,13 @@ const opening = {
 };
 
 describe('ledger', () => {
+    it('names a bank account by the last digits of its number, or by its name when it has none', () => {
+        expect(bankAccount('22 1140 2004 0000 3502 7991 1652')).toBe('130-1652');
+        expect(bankAccount('Nest Bank BIZnest Konto PLN 64 ... 0001')).toBe('130-0001');
+        expect(bankAccount('Wise Business PLN (PRECISE LAB)')).toBe('130-WISE-BUSINESS-PLN');
+        expect(bankAccount('Wise Business USD (PRECISE LAB)')).not.toBe(bankAccount('Wise Business PLN (PRECISE LAB)'));
+    });
+
     it('books a PLN cost and its payment, and the balance sheet balances', () => {
         const {postings, warnings} = buildPostings(base({
             journal: [opening],
