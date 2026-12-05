@@ -17,26 +17,26 @@
   "packageManager": "pnpm@9.15.4+sha512.b2dc20e2fc72b3e18848459b37359a32064663e5627a51e4c74b2c29dd8e8e0491483c3abb40789cfd578bf362fb6ba8261b05f0387d76792ed6e23ea3b1b6a0",
   "devDependencies": {
     "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^22.19.3",
-    "dotenv": "^17.2.3",
-    "prisma": "^6.19.1",
-    "tsx": "^4.21.0",
+    "@types/node": "^22.20.7",
+    "dotenv": "^17.4.2",
+    "prisma": "^6.19.3",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.3",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.962.0",
+    "@aws-sdk/client-s3": "^3.1185.0",
     "@fastify/cors": "^10.1.0",
-    "@fastify/sensible": "^6.0.4",
-    "@modelcontextprotocol/sdk": "^1.32.1",
-    "@prisma/client": "^6.19.1",
-    "axios": "^1.20.0",
-    "dayjs": "^1.11.19",
-    "fastify": "^5.6.2",
+    "@fastify/sensible": "^6.0.8",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@prisma/client": "^6.19.3",
+    "axios": "^1.22.0",
+    "dayjs": "^1.11.23",
+    "fastify": "^5.12.8",
     "google-auth-library": "^9.15.1",
     "jsonwebtoken": "^9.0.3",
     "ksef-client-ts": "0.14.0",
-    "xmlbuilder2": "^4.0.3",
-    "zod": "^4.6.6"
+    "xmlbuilder2": "^4.1.0",
+    "zod": "^4.6.7"
   }
 }
