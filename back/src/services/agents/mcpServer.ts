@@ -17,10 +17,11 @@ import {sendStoredInvoice} from "../ksef/sendStoredInvoice";
 import {optionalFields} from "./optionalFields";
 import {lookupNip} from "../mf/whiteList";
 import {randomUUID} from "node:crypto";
-import {getObject, putPrivateObject} from "../s3";
+import {deleteObject, getObject, putPrivateObject} from "../s3";
 import {statementXml} from "../books/statementXml";
-import {statement as bookStatement} from "../books/ledger";
+import {booksOfYear, statement as bookStatement} from "../books/ledger";
 import {companyBooks, companyLedger} from "../books/companyLedger";
+import {companyJpk} from "../books/companyJpk";
 import {ACCOUNTS} from "../books/accounts";
 import {DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DOCUMENT_MIME} from "../documents/kinds";
 
@@ -195,12 +196,13 @@ export function createMcpServer(ctx: AgentContext): McpServer {
                 .describe('Last day the company deducted VAT as an active taxpayer (YYYY-MM-DD), "" while still active'),
             krs: z.string().optional(),
             regon: z.string().optional(),
+            e_delivery_address: z.string().optional().describe('Address for e-Delivery (e-Doręczenia), e.g. AE:PL-12345-67890-ABCDE-12'),
             default_issue_place: z.string().optional().describe('Prefilled on new invoices'),
             default_issuer_name: z.string().optional().describe('Prefilled on new invoices'),
             default_bank_account_number: z.string().optional().describe('Prefilled on new invoices'),
             default_public_note: z.string().optional().describe('Prefilled on new invoices, e.g. a note about VAT'),
         },
-    }, async ({company_id, vat_exemption_basis, vat_active_to, default_issue_place, default_issuer_name,
+    }, async ({company_id, vat_exemption_basis, vat_active_to, e_delivery_address, default_issue_place, default_issuer_name,
                   default_bank_account_number, default_public_note, ...fields}) => {
         const company = await requireCompany(ctx, company_id);
         if (fields.tin !== undefined && fields.tin !== company.tin && (company.ksefTokenEnc || company.ksefDemoTokenEnc)) {
@@ -212,6 +214,7 @@ export function createMcpServer(ctx: AgentContext): McpServer {
                 ...fields,
                 vatExemptionBasis: vat_exemption_basis,
                 vatActiveTo: vat_active_to,
+                eDeliveryAddress: e_delivery_address?.trim(),
                 defaultIssuePlace: default_issue_place,
                 defaultIssuerName: default_issuer_name,
                 defaultBankAccountNumber: default_bank_account_number,
@@ -247,10 +250,33 @@ export function createMcpServer(ctx: AgentContext): McpServer {
             tin: z.string().describe('Tax id of the buyer, NIP for Polish companies'),
             tin_name: z.string().default('NIP'),
             country: z.string().default('Poland'),
+            email: z.union([z.string().email(), z.literal('')]).default('').describe('Where invoices are e-mailed'),
         },
     }, async ({company_id, tin_name, ...client}) => {
         await requireCompany(ctx, company_id);
         return json(await prisma.clients.create({data: {...client, tinName: tin_name, companyId: company_id}}));
+    });
+
+    server.registerTool('update_client', {
+        description: 'Change the name, address, tax id or e-mail of a client, e.g. after a move. Invoices already in KSeF keep the XML they were sent with.',
+        inputSchema: {
+            company_id: z.string(),
+            client_id: z.string(),
+            name: z.string().min(1).optional(),
+            street: z.string().optional(),
+            post: z.string().optional(),
+            city: z.string().optional(),
+            tin: z.string().optional(),
+            tin_name: z.string().optional(),
+            country: z.string().optional(),
+            email: z.union([z.string().email(), z.literal('')]).optional().describe('Where invoices are e-mailed'),
+        },
+    }, async ({company_id, client_id, tin_name, ...client}) => {
+        await requireCompany(ctx, company_id);
+        return json(await prisma.clients.update({
+            where: {id: client_id, companyId: company_id},
+            data: {...client, ...(tin_name === undefined ? {} : {tinName: tin_name})},
+        }));
     });
 
     server.registerTool('list_invoices', {
@@ -309,13 +335,18 @@ export function createMcpServer(ctx: AgentContext): McpServer {
         return json(agentInvoice(updated));
     });
 
-    // ---- bookkeeping: the agent keeps the books with the human, who confirms in the app ----
+    // ---- bookkeeping: the agent keeps the books with the human ----
+    // A record the human confirmed stays as it is unless the human asks the agent to change it (override_confirmed),
+    // so loaders that run again never undo a decision. confirmed: the human decided, in the app or in the chat.
 
-    const AGENT_STATUS = z.enum(['auto', 'review']).describe('auto: sure; review: the human should decide in the app');
+    const AGENT_STATUS = z.enum(['auto', 'review', 'confirmed'])
+        .describe('auto: sure; review: the human should decide; confirmed: the human decided (in the app or told you in the chat)');
+    const OVERRIDE = z.boolean().default(false)
+        .describe('Also change records the human confirmed. Only when the human asked for this change.');
 
     server.registerTool('upsert_bank_transactions', {
         description: 'Add bank operations of a company (idempotent by external_id). A classification the human '
-            + 'confirmed is never changed. kinds: ' + TRANSACTION_KINDS.join(', '),
+            + 'confirmed is kept unless override_confirmed. kinds: ' + TRANSACTION_KINDS.join(', '),
         inputSchema: {
             company_id: z.string(),
             transactions: z.array(z.object({
@@ -333,8 +364,9 @@ export function createMcpServer(ctx: AgentContext): McpServer {
                 cost_ids: z.array(z.string()).optional().describe('Cost documents this operation pays (one transfer can pay several)'),
                 note: z.string().optional(),
             })).min(1).max(500),
+            override_confirmed: OVERRIDE,
         },
-    }, async ({company_id, transactions}) => {
+    }, async ({company_id, transactions, override_confirmed}) => {
         await requireCompany(ctx, company_id);
         let created = 0, updated = 0, kept = 0;
         for (const t of transactions) {
@@ -343,10 +375,10 @@ export function createMcpServer(ctx: AgentContext): McpServer {
             const facts = {bank: t.bank, account: t.account, date: t.date, amount: t.amount, currency: t.currency,
                 description: t.description, bankCategory: t.bank_category};
             const data = agentUpdate(current, facts,
-                {kind: t.kind, status: t.status, invoiceId: t.invoice_id, costIds: t.cost_ids, note: t.note});
+                {kind: t.kind, status: t.status, invoiceId: t.invoice_id, costIds: t.cost_ids, note: t.note}, override_confirmed);
             if (current) {
                 await prisma.bankTransactions.update({where: key, data});
-                if (current.status === 'confirmed') kept++; else updated++;
+                if (current.status === 'confirmed' && !override_confirmed) kept++; else updated++;
             } else {
                 await prisma.bankTransactions.create({data: {...data, companyId: company_id, externalId: t.external_id}});
                 created++;
@@ -376,7 +408,7 @@ export function createMcpServer(ctx: AgentContext): McpServer {
     });
 
     server.registerTool('classify_bank_transactions', {
-        description: 'Set what bank operations were. Operations the human confirmed are skipped. kinds: '
+        description: 'Set what bank operations were. Operations the human confirmed are skipped unless override_confirmed. kinds: '
             + TRANSACTION_KINDS.join(', '),
         inputSchema: {
             company_id: z.string(),
@@ -389,14 +421,15 @@ export function createMcpServer(ctx: AgentContext): McpServer {
                     .describe('Cost documents this operation pays: one transfer can pay several, a document paid in parts is listed on each part'),
                 note: z.string().optional(),
             })).min(1).max(500),
+            override_confirmed: OVERRIDE,
         },
-    }, async ({company_id, items}) => {
+    }, async ({company_id, items, override_confirmed}) => {
         await requireCompany(ctx, company_id);
         let changed = 0, kept = 0;
         for (const item of items) {
             const current = await prisma.bankTransactions.findFirst({where: {id: item.id, companyId: company_id}});
             if (!current) throw new Error(`Transaction ${item.id} not found in this company`);
-            if (current.status === 'confirmed') { kept++; continue; }
+            if (current.status === 'confirmed' && !override_confirmed) { kept++; continue; }
             await prisma.bankTransactions.update({
                 where: {id: current.id},
                 data: {kind: item.kind, status: item.status, invoiceId: item.invoice_id, costIds: item.cost_ids, note: item.note},
@@ -408,7 +441,7 @@ export function createMcpServer(ctx: AgentContext): McpServer {
 
     server.registerTool('upsert_costs', {
         description: 'Add purchase documents (invoices, bills, receipts) of a company, idempotent by external_id. '
-            + 'A cost the human confirmed keeps its classification. categories: ' + COST_CATEGORIES.join(', '),
+            + 'A cost the human confirmed keeps its classification unless override_confirmed. categories: ' + COST_CATEGORIES.join(', '),
         inputSchema: {
             company_id: z.string(),
             costs: z.array(z.object({
@@ -425,13 +458,17 @@ export function createMcpServer(ctx: AgentContext): McpServer {
                 gross: z.number(),
                 category: z.enum(COST_CATEGORIES).optional(),
                 reverse_charge: z.boolean().optional().describe('A service bought from abroad (import of services)'),
+                vat_period: z.string().regex(/^(\d{4}-\d{2}|none)$/).optional().describe('Month (YYYY-MM) the document is in '
+                    + 'the VAT register (JPK_V7M) when not the month of its issue date (or, for an import of services, of its sale '
+                    + 'date), e.g. the month the invoice came in; "none" = not in the register'),
                 file: z.string().default(''),
                 document_id: z.string().optional().describe('Company document holding the original (create_document returns its id)'),
                 status: AGENT_STATUS.optional(),
                 note: z.string().optional(),
             })).min(1).max(200),
+            override_confirmed: OVERRIDE,
         },
-    }, async ({company_id, costs}) => {
+    }, async ({company_id, costs, override_confirmed}) => {
         await requireCompany(ctx, company_id);
         const ids: Record<string, string> = {};
         for (const c of costs) {
@@ -439,9 +476,10 @@ export function createMcpServer(ctx: AgentContext): McpServer {
             const current = await prisma.costs.findUnique({where: key, select: {status: true}});
             const facts = {supplierName: c.supplier_name, supplierTin: c.supplier_tin, supplierCountry: c.supplier_country,
                 number: c.number, issueDate: c.issue_date, saleDate: c.sale_date, currency: c.currency, net: c.net,
-                vat: c.vat, gross: c.gross, file: c.file, ...(c.document_id ? {documentId: c.document_id} : {})};
+                vat: c.vat, gross: c.gross, file: c.file, ...(c.document_id ? {documentId: c.document_id} : {}),
+                ...(c.vat_period !== undefined ? {vatPeriod: c.vat_period} : {})};
             const data = agentUpdate(current, facts,
-                {category: c.category, reverseCharge: c.reverse_charge, status: c.status, note: c.note});
+                {category: c.category, reverseCharge: c.reverse_charge, status: c.status, note: c.note}, override_confirmed);
             const saved = current
                 ? await prisma.costs.update({where: key, data})
                 : await prisma.costs.create({data: {...data, companyId: company_id, externalId: c.external_id}});
@@ -465,20 +503,21 @@ export function createMcpServer(ctx: AgentContext): McpServer {
 
     server.registerTool('delete_costs', {
         description: 'Remove purchase documents an agent added by mistake (e.g. a sales e-mail read as a cost), by '
-            + 'external_id. A cost the human confirmed or a bank operation is linked to is kept and reported.',
+            + 'external_id. A cost the human confirmed (unless override_confirmed) or a bank operation is linked to is kept and reported.',
         inputSchema: {
             company_id: z.string(),
             external_ids: z.array(z.string().min(1)).min(1).max(500),
+            override_confirmed: OVERRIDE,
         },
         annotations: {destructiveHint: true},
-    }, async ({company_id, external_ids}) => {
+    }, async ({company_id, external_ids, override_confirmed}) => {
         await requireCompany(ctx, company_id);
         const deleted: string[] = [];
         const kept: Record<string, string> = {};
         for (const externalId of external_ids) {
             const cost = await prisma.costs.findUnique({where: {companyId_externalId: {companyId: company_id, externalId}}});
             if (!cost) { kept[externalId] = 'not found'; continue; }
-            if (cost.status === 'confirmed') { kept[externalId] = 'confirmed by a human'; continue; }
+            if (cost.status === 'confirmed' && !override_confirmed) { kept[externalId] = 'confirmed by a human'; continue; }
             if (await prisma.bankTransactions.count({where: {companyId: company_id, costIds: {has: cost.id}}})) {
                 kept[externalId] = 'linked to a bank operation';
                 continue;
@@ -505,6 +544,8 @@ export function createMcpServer(ctx: AgentContext): McpServer {
                 reference: z.string().optional().describe('UPO number or another proof'),
                 amount: z.number().optional().describe('Tax to pay, PLN'),
                 note: z.string().optional(),
+                document_ids: z.array(z.string()).optional()
+                    .describe('Company documents that prove it (the file sent, the UPO); replaces the list'),
             })).min(1).max(200),
         },
     }, async ({company_id, filings}) => {
@@ -512,7 +553,11 @@ export function createMcpServer(ctx: AgentContext): McpServer {
         for (const f of filings) {
             const externalId = `${f.kind}:${f.period}`;
             const data = {kind: f.kind, period: f.period, authority: f.authority, dueDate: f.due_date, status: f.status,
-                filedAt: f.filed_at, reference: f.reference, amount: f.amount, note: f.note};
+                filedAt: f.filed_at, reference: f.reference, amount: f.amount, note: f.note, documentIds: f.document_ids};
+            if (f.document_ids?.length) {
+                const found = await prisma.documents.count({where: {companyId: company_id, id: {in: f.document_ids}}});
+                if (found !== f.document_ids.length) throw new Error(`${externalId}: a document is not in this company`);
+            }
             await prisma.filings.upsert({
                 where: {companyId_externalId: {companyId: company_id, externalId}},
                 create: {...data, companyId: company_id, externalId},
@@ -540,23 +585,26 @@ export function createMcpServer(ctx: AgentContext): McpServer {
 
     server.registerTool('upsert_journal_entries', {
         description: 'Add hand-made entries to the general ledger (idempotent by external_id): the opening balance '
-            + '(kind "opening", the books start on its date), offsets, payroll, write-offs, income tax. Bank operations, '
+            + '(kind "opening", the books start on its date), offsets, payroll, write-offs, income tax. The journal of '
+            + 'books kept elsewhere before the opening (e.g. a former accounting office, from its JPK_KR) goes in entry by '
+            + 'entry as kind "archive" (its opening balance "archive-opening"): it makes only the years before the opening. Bank operations, '
             + 'costs and invoices are booked automatically, do not book them again. Each entry must balance. '
-            + 'An entry the human confirmed is not changed.',
+            + 'An entry the human confirmed is not changed unless override_confirmed.',
         inputSchema: {
             company_id: z.string(),
             entries: z.array(z.object({
                 external_id: z.string().min(1),
                 date: DATE,
-                kind: z.enum(['opening', 'entry']).default('entry'),
+                kind: z.enum(['opening', 'entry', 'archive-opening', 'archive']).default('entry'),
                 description: z.string().min(1),
                 lines: z.array(LINE).min(2).max(500),
                 document_id: z.string().optional(),
                 status: AGENT_STATUS.optional(),
                 note: z.string().optional(),
             })).min(1).max(200),
+            override_confirmed: OVERRIDE,
         },
-    }, async ({company_id, entries}) => {
+    }, async ({company_id, entries, override_confirmed}) => {
         await requireCompany(ctx, company_id);
         let saved = 0, kept = 0;
         for (const e of entries) {
@@ -564,7 +612,7 @@ export function createMcpServer(ctx: AgentContext): McpServer {
             if (balance) throw new Error(`${e.external_id}: debit and credit differ by ${balance}`);
             const key = {companyId_externalId: {companyId: company_id, externalId: e.external_id}};
             const current = await prisma.journalEntries.findUnique({where: key, select: {status: true}});
-            if (current?.status === 'confirmed') { kept++; continue; }
+            if (current?.status === 'confirmed' && !override_confirmed) { kept++; continue; }
             const data = {date: e.date, kind: e.kind, description: e.description,
                 lines: e.lines.map((l) => ({account: l.account, debit: l.debit, credit: l.credit, ref: l.ref ?? null})),
                 documentId: e.document_id, status: e.status ?? 'auto', note: e.note ?? ''};
@@ -587,13 +635,13 @@ export function createMcpServer(ctx: AgentContext): McpServer {
     });
 
     server.registerTool('delete_journal_entries', {
-        description: 'Remove hand-made entries an agent added by mistake, by external_id. Confirmed entries are kept.',
-        inputSchema: {company_id: z.string(), external_ids: z.array(z.string().min(1)).min(1).max(200)},
+        description: 'Remove hand-made entries an agent added by mistake, by external_id. Confirmed entries are kept unless override_confirmed.',
+        inputSchema: {company_id: z.string(), external_ids: z.array(z.string().min(1)).min(1).max(200), override_confirmed: OVERRIDE},
         annotations: {destructiveHint: true},
-    }, async ({company_id, external_ids}) => {
+    }, async ({company_id, external_ids, override_confirmed}) => {
         await requireCompany(ctx, company_id);
         const removed = await prisma.journalEntries.deleteMany({
-            where: {companyId: company_id, externalId: {in: external_ids}, status: {not: 'confirmed'}},
+            where: {companyId: company_id, externalId: {in: external_ids}, ...(override_confirmed ? {} : {status: {not: 'confirmed'}})},
         });
         return json({deleted: removed.count});
     });
@@ -612,8 +660,7 @@ export function createMcpServer(ctx: AgentContext): McpServer {
         await requireCompany(ctx, company_id);
         if (!account) return json({...await companyBooks(company_id, year), chart: ACCOUNTS});
         const {postings} = await companyLedger(company_id);
-        const card = postings
-            .filter((p) => p.date <= `${year}-12-31`)
+        const card = booksOfYear(postings, year)
             .flatMap((p) => p.lines.filter((l) => l.account === account || l.account.startsWith(`${account}-`))
                 .map((l) => ({date: p.date, source: p.source, description: p.description, ...l})));
         return json(card);
@@ -681,6 +728,63 @@ export function createMcpServer(ctx: AgentContext): McpServer {
             checks: books.statement.checks, warnings: books.warnings, ...(args.return_xml ? {xml} : {})});
     });
 
+    const MONTH = z.string().regex(/^\d{4}-\d{2}$/, 'Use YYYY-MM');
+
+    server.registerTool('build_jpk', {
+        description: 'Compute the monthly VAT returns with the VAT register (JPK_V7M) of consecutive months from the books: '
+            + 'issued invoices (sales), purchase documents with Polish VAT (deductions, see vat_period on costs), imports of '
+            + 'services on both sides, bad debt relief (set_invoice_bad_debt). Each month carries the surplus (P_62) of the '
+            + 'month before; the first takes carried_in. Returns the declaration fields, the register rows and warnings of every '
+            + 'month, and with return_xml the XML to sign and send (nothing is sent anywhere). JPK_V7M(2) up to 01.2026, (3) after.',
+        inputSchema: {
+            company_id: z.string(),
+            from: MONTH,
+            to: MONTH,
+            carried_in: z.number().int().min(0).describe('P_39 of the first month: P_62 of the return of the month before'),
+            corrections: z.boolean().describe('true: every month is a correction (CelZlozenia 2), false: a first filing (1)'),
+            refunds: z.record(MONTH, z.object({amount: z.number().int().min(1), term: z.enum(['P_540', 'P_55', 'P_56', 'P_560', 'P_58'])}))
+                .optional().describe('Months that ask for a refund of the surplus (P_54) and its term'),
+            email: z.string().email().describe('Contact e-mail in the file (Podmiot1)'),
+            tax_office_code: z.string().regex(/^\d{4}$/).describe('Kod urzędu skarbowego, e.g. 1440 for Warszawa-Wola'),
+            created_at: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/).optional()
+                .describe('DataWytworzeniaJPK, defaults to now (UTC); must not be in the future when the file is sent'),
+            return_xml: z.boolean().default(false),
+        },
+        annotations: {readOnlyHint: true},
+    }, async (args) => {
+        const company = await requireCompany(ctx, args.company_id);
+        if (args.from > args.to) throw new Error('from is after to');
+        const months = await companyJpk(company.id, args.from, args.to, {
+            company: {email: args.email, taxOfficeCode: args.tax_office_code},
+            carriedIn: args.carried_in,
+            purpose: () => (args.corrections ? 2 : 1),
+            refunds: args.refunds,
+            createdAt: args.created_at ?? new Date().toISOString().slice(0, 19),
+        });
+        return json(months.map((m) => ({month: m.month, declaration: m.declaration, warnings: m.register.warnings,
+            sales: m.register.sales, purchases: m.register.purchases, ...(args.return_xml ? {xml: m.xml} : {})})));
+    });
+
+    server.registerTool('set_invoice_bad_debt', {
+        description: 'Bad debt relief (ulga na złe długi, art. 89a ustawy o VAT) of an issued invoice: the month its VAT was '
+            + 'taken back in the VAT register, and the month the debtor paid after all (the VAT goes back in). Empty string clears.',
+        inputSchema: {
+            company_id: z.string(),
+            invoice_number: z.string().min(1),
+            bad_debt_period: z.union([MONTH, z.literal('')]).optional(),
+            bad_debt_paid_period: z.union([MONTH, z.literal('')]).optional(),
+        },
+    }, async ({company_id, invoice_number, bad_debt_period, bad_debt_paid_period}) => {
+        await requireCompany(ctx, company_id);
+        const invoice = await prisma.invoices.findFirst({where: {companyId: company_id, livemode: true, number: invoice_number}});
+        if (!invoice) throw new Error(`No live invoice ${invoice_number}`);
+        const saved = await prisma.invoices.update({where: {id: invoice.id}, data: {
+            ...(bad_debt_period !== undefined ? {badDebtPeriod: bad_debt_period || null} : {}),
+            ...(bad_debt_paid_period !== undefined ? {badDebtPaidPeriod: bad_debt_paid_period || null} : {}),
+        }});
+        return json({number: saved.number, badDebtPeriod: saved.badDebtPeriod, badDebtPaidPeriod: saved.badDebtPaidPeriod});
+    });
+
     server.registerTool('list_documents', {
         description: 'Contracts, tax decisions and other files or links of a company',
         inputSchema: {company_id: z.string()},
@@ -740,6 +844,29 @@ export function createMcpServer(ctx: AgentContext): McpServer {
         return json(agentDocument(document));
     });
 
+    server.registerTool('delete_documents', {
+        description: 'Remove company documents (e.g. stale drafts) and their files. A document a cost, a journal entry or '
+            + 'a filing points to is kept and reported.',
+        inputSchema: {company_id: z.string(), ids: z.array(z.string()).min(1).max(200)},
+        annotations: {destructiveHint: true},
+    }, async ({company_id, ids}) => {
+        await requireCompany(ctx, company_id);
+        const deleted: string[] = [];
+        const kept: Record<string, string> = {};
+        for (const id of ids) {
+            const document = await prisma.documents.findFirst({where: {id, companyId: company_id}, select: {id: true, storageKey: true}});
+            if (!document) { kept[id] = 'not found'; continue; }
+            const used = await prisma.costs.count({where: {companyId: company_id, documentId: id}})
+                + await prisma.journalEntries.count({where: {companyId: company_id, documentId: id}})
+                + await prisma.filings.count({where: {companyId: company_id, documentIds: {has: id}}});
+            if (used) { kept[id] = 'in use'; continue; }
+            if (document.storageKey) await deleteObject(document.storageKey);
+            await prisma.documents.delete({where: {id}});
+            deleted.push(id);
+        }
+        return json({deleted: deleted.length, kept});
+    });
+
     server.registerTool('record_issued_invoice', {
         description: 'Record a sales invoice issued in the past outside KSeF (another program, before KSeF applied), '
             + 'as it was issued. It is final and never sent to KSeF. Idempotent by number within the company.',
@@ -784,7 +911,9 @@ export function createMcpServer(ctx: AgentContext): McpServer {
 
     server.registerTool('create_invoice_draft', {
         description: 'Create an invoice draft. It is not sent anywhere; the user sees it in the app marked as made by '
-            + 'this agent. With test_mode it is a test invoice, visible in the test mode of the app.',
+            + 'this agent. With test_mode it is a test invoice, visible in the test mode of the app. '
+            + 'An issue_date in the future schedules it: the draft waits, shows up in the inbox of the app on that day and '
+            + 'the user sends it to KSeF then (not earlier). Use it for recurring invoices agreed in advance, one draft per month.',
         inputSchema: {
             company_id: z.string(),
             test_mode: z.boolean().default(false).describe('Test invoice: no legal effect, can go only to KSeF DEMO'),

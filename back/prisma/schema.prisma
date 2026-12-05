@@ -21,6 +21,8 @@ model users {
   createdAt      DateTime     @default(now())
   updatedAt      DateTime     @updatedAt
   lastVerifiedAt DateTime?
+  // address for e-Delivery (e-Doręczenia) of the person, e.g. AE:PL-12345-67890-ABCDE-12
+  eDeliveryAddress String     @default("")
   company        companies    @relation(fields: [companyId], references: [id])
   companyId      String       @db.ObjectId
   // further companies the user can switch to; companyId is the default one
@@ -88,6 +90,8 @@ model companies {
   // court register and statistics numbers, printed on Polish invoices of companies
   krs                      String        @default("")
   regon                    String        @default("")
+  // address for e-Delivery (e-Doręczenia) of the company, e.g. AE:PL-12345-67890-ABCDE-12
+  eDeliveryAddress         String        @default("")
   // prefilled on new invoices, e.g. bank account or a note about VAT
   defaultIssuePlace        String        @default("")
   defaultIssuerName        String        @default("")
@@ -158,6 +162,8 @@ model clients {
 
   tinName String @default("NIP")
   country String @default("Poland")
+  // where invoices are e-mailed
+  email   String @default("")
 
   invoices invoices[]
 }
@@ -268,6 +274,10 @@ model invoices {
   withholdingTax       Float   @default(0)
   // issued before KSeF (historical, from another program): a final invoice that is never sent to KSeF
   outsideKsef          Boolean @default(false)
+  // bad debt relief (ulga na złe długi, art. 89a ustawy o VAT): the month (YYYY-MM) the unpaid invoice's VAT was taken
+  // back in the VAT register, and the month the debtor paid it after all and the VAT went back in (art. 89a ust. 4)
+  badDebtPeriod        String?
+  badDebtPaidPeriod    String?
 
   // false: test mode invoice, listed only in test mode and sent only to KSeF DEMO (no legal effect)
   livemode Boolean @default(true)
@@ -338,6 +348,10 @@ model costs {
   category        String    @default("other")
   // a service bought from abroad: VAT settled by the company as import of services
   reverseCharge   Boolean   @default(false)
+  // the month (YYYY-MM) the document is in the VAT register (JPK_V7M): the input VAT deducted then, e.g. the month after
+  // the invoice came in (art. 86 ust. 11); "none" = not in the register (VAT not deductible). Unset: the month of the
+  // issue date, for an import of services the month of the tax point (sale date, else issue date)
+  vatPeriod       String?
   // where the original is, e.g. "2021.03 Marzec/faktury otrzymane/ovh.pdf"
   // the original uploaded as a company document (private file, downloadable in the app)
   documentId      String?   @db.ObjectId
@@ -368,6 +382,8 @@ model filings {
   filedAt    String?
   // UPO number, KRS document id, or similar proof
   reference  String    @default("")
+  // company documents that prove it: the file sent, the UPO, the status report
+  documentIds String[] @default([]) @db.ObjectId
   // tax to pay for the period, in PLN
   amount     Float?
   note       String    @default("")

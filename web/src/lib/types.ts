@@ -72,6 +72,7 @@ export interface Client {
 	tin: string;
 	tinName: string;
 	country: string;
+	email: string;
 }
 
 export interface Invoice {
@@ -127,6 +128,8 @@ export interface Company {
 	vatExemptionBasis: string;
 	krs: string;
 	regon: string;
+	// address for e-Delivery (e-Doręczenia), e.g. AE:PL-12345-67890-ABCDE-12
+	eDeliveryAddress: string;
 	defaultIssuePlace: string;
 	defaultIssuerName: string;
 	defaultBankAccountNumber: string;
@@ -143,6 +146,11 @@ export interface User {
 	full_name: string;
 	avatar: string;
 	roles: ('admin' | 'user')[];
+}
+
+// the signed-in person as the API keeps them (GET /me)
+export interface Me extends User {
+	eDeliveryAddress: string;
 }
 
 export interface AgentKey {
@@ -261,6 +269,8 @@ export interface Filing {
 	reference: string;
 	amount: number | null;
 	note: string;
+	// company documents that prove it (the file sent, the UPO)
+	documentIds?: string[];
 }
 
 export type DocumentKind = 'contract' | 'tax' | 'invoice' | 'accounting' | 'other';
