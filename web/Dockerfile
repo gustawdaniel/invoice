@@ -1,4 +1,4 @@
-FROM node:26-alpine AS builder
+FROM node:26.15.1-alpine AS builder
 WORKDIR /app
 # the pnpm of packageManager in package.json
 RUN npm install -g pnpm@11.13.0

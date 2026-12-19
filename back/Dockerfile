@@ -1,4 +1,4 @@
-FROM node:26-alpine AS builder
+FROM node:26.15.1-alpine AS builder
 
 WORKDIR /app
 
@@ -17,7 +17,7 @@ RUN pnpm run build
 
 RUN pnpm prune --prod
 
-FROM node:26-alpine AS runner
+FROM node:26.15.1-alpine AS runner
 
 WORKDIR /app
 
