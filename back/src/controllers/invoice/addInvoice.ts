@@ -3,6 +3,7 @@ import {AddClientBody} from "../client/addClient";
 import type {invoices} from "@prisma/client";
 import {z} from "zod";
 import {prisma} from "../../db";
+import {ownsClient} from "../../helpers/ownsClient";
 import {getCurrency} from "../../helpers/getCurrency";
 import {getLanguage} from "../../helpers/getLanguage";
 import {getPaymentForm} from "../../helpers/getPaymentForm";
@@ -50,6 +51,7 @@ export const addInvoice = async (
     if(!companyId) return reply.unauthorized('No company');
 
     const newInvoicePayload = NewInvoiceSchema.parse(req.body);
+    if (!await ownsClient(companyId, newInvoicePayload.clientId)) return reply.badRequest('Client not found in this company');
 
     const items = newInvoicePayload.items.map(item => ({
         ...item,
