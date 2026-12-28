@@ -1,4 +1,5 @@
 version: 2
+# One pull request a week for each part. Major versions come only as security updates, which "ignore" does not stop.
 updates:
   - package-ecosystem: "npm"
     directory: "/back"
@@ -6,32 +7,44 @@ updates:
       interval: "weekly"
     groups:
       back:
-        update-types: ["minor", "patch"]
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "npm"
     directory: "/web"
     schedule:
       interval: "weekly"
     groups:
       web:
-        update-types: ["minor", "patch"]
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "docker"
     directory: "/back"
     schedule:
       interval: "weekly"
     groups:
       node-back:
-        update-types: ["minor", "patch"]
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "docker"
     directory: "/web"
     schedule:
       interval: "weekly"
     groups:
-      node-web:
-        update-types: ["minor", "patch"]
+      images-web:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
     groups:
       actions:
-        update-types: ["minor", "patch"]
+        patterns: ["*"]

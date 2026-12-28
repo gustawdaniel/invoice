@@ -3,17 +3,28 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {mkdtempSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
+import {pathToFileURL} from 'node:url';
 import {buildFa3, extractAccountNumber, splitAddress} from './buildFa3';
 
 const hasXmllint = spawnSync('xmllint', ['--version']).status === 0;
 // official FA(3) XSD shipped with ksef-client-ts
-const FA3_XSD = join(dirname(require.resolve('ksef-client-ts')), '..', 'docs', 'schemas', 'FA', 'schemat_FA(3)_v1-0E.xsd');
+const FA_SCHEMAS = join(dirname(require.resolve('ksef-client-ts')), '..', 'docs', 'schemas', 'FA');
+const FA3_XSD = join(FA_SCHEMAS, 'schemat_FA(3)_v1-0E.xsd');
+
+// It imports types from crd.gov.pl, which is often unreachable; the package has them too, so nothing is downloaded.
+const CATALOG = join(mkdtempSync(join(tmpdir(), 'fa3-')), 'catalog.xml');
+const types = 'http://crd.gov.pl/xml/schematy/dziedzinowe/mf/2022/01/05/eD/DefinicjeTypy/';
+const local = `${pathToFileURL(join(FA_SCHEMAS, 'bazowe'))}/`;
+writeFileSync(CATALOG, `<catalog xmlns="urn:oasis:names:tc:entity:xmlns:xml:catalog">
+<rewriteSystem systemIdStartString="${types}" rewritePrefix="${local}"/>
+<rewriteURI uriStartString="${types}" rewritePrefix="${local}"/>
+</catalog>`);
 
 function xsdErrors(xml: string): string {
     const file = join(mkdtempSync(join(tmpdir(), 'fa3-')), 'invoice.xml');
     writeFileSync(file, xml);
     try {
-        execFileSync('xmllint', ['--noout', '--schema', FA3_XSD, file], {stdio: 'pipe'});
+        execFileSync('xmllint', ['--nonet', '--noout', '--schema', FA3_XSD, file], {stdio: 'pipe', env: {...process.env, XML_CATALOG_FILES: CATALOG}});
         return '';
     } catch (error: any) {
         return String(error.stderr);
