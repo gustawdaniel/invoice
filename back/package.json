@@ -37,7 +37,7 @@
     "google-auth-library": "^9.15.1",
     "jsonwebtoken": "^9.0.3",
     "ksef-client-ts": "0.14.0",
-    "xmlbuilder2": "^4.1.0",
+    "xmlbuilder2": "^5.1.4",
     "zod": "^4.6.7"
   },
   "pnpm": {

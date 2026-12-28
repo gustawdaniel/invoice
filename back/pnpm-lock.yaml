@@ -50,8 +50,8 @@ importers:
         specifier: 0.14.0
         version: 0.14.0(bare-buffer@3.7.4)
       xmlbuilder2:
-        specifier: ^4.1.0
-        version: 4.1.0
+        specifier: ^5.1.4
+        version: 5.1.4
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -368,21 +368,21 @@ packages:
   '@nodable/entities@3.1.0':
     resolution: {integrity: sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==}
 
-  '@oozcitak/dom@3.0.1':
-    resolution: {integrity: sha512-ycdCiL6+/vHdf8RD1JuWuPdIVzOiWXsWL/KUiBsadfxURZZAa3iIplYc4AXryDnzl3WCRm1z+ulfJ+PgdTcOXQ==}
-    engines: {node: '>=20.0'}
+  '@oozcitak/dom@5.2.2':
+    resolution: {integrity: sha512-4ylxpMSrBXEOqLCmzVyIb0pLtRf/n1S6lvvPlDbEWHhdDkbfUb7RVFutGJ2nHXlJzGaX4fy/7OIZwzVGv4sl9w==}
+    engines: {node: '>=22.0'}
 
-  '@oozcitak/infra@3.0.1':
-    resolution: {integrity: sha512-HymARIbg4MB3TZKmeT+DX3x4n6lPwAd6gjm1P0u3w05gteaaZCROk8N6hq7efW/jwfT33PDsWqi4oALw7WCaxQ==}
-    engines: {node: '>=20.0'}
+  '@oozcitak/infra@4.0.0':
+    resolution: {integrity: sha512-xf/RoZybE6vEsgrydGDl4aQAPJs3H1KwaSjxQgmE8RlG98MITutgshmRZjBj8SQSKiVjcP08+ME38Da69xCh0Q==}
+    engines: {node: '>=22.0'}
 
-  '@oozcitak/url@4.0.2':
-    resolution: {integrity: sha512-txD1d7ploZEAvuJHY9u4bvBq4Lncf/DJzhgJZJ+bc1YeyhVjE5CK/TjXiw9hSXDgqXT/WkMt/7Cv6FmazlYMjQ==}
-    engines: {node: '>=20.0'}
+  '@oozcitak/url@5.0.0':
+    resolution: {integrity: sha512-UikMp1+299NXI8i5a2UdvvExxdBhxqlj3gIN85/2Mc07CvjKVLso3ccXUftS8ZqcEdAZswi7RAVti09WW7spZA==}
+    engines: {node: '>=22.0'}
 
-  '@oozcitak/util@11.0.3':
-    resolution: {integrity: sha512-nxY0IuSe1WK4Ag5wGx1+fZBQyV2auhuL6ffac97QezSsGHe72T17d84mCXtxguu2eKRR9B8xXt2wp9uiziZMVw==}
-    engines: {node: '>=20.0'}
+  '@oozcitak/util@12.0.0':
+    resolution: {integrity: sha512-DuAesQc8X0LtEiKF6/rOozub1GZtV8Ml5rQ37TjwpnZHSYKMkIGonZZgCBMGWAxyxbGvtoaTMGmWhqUnqe1tsQ==}
+    engines: {node: '>=22.0'}
 
   '@peculiar/asn1-cms@2.11.1':
     resolution: {integrity: sha512-Bk+oatE62dW0Tzzpfk6vdQxfGGEfvuGdWgmijnKjcv7HqZCJISs85z4zw2uDArrk+R1Oel1wts/BBl7HHrtAcA==}
@@ -1250,8 +1250,8 @@ packages:
   jose@6.3.0:
     resolution: {integrity: sha512-LlJZRLi7aBKfJWPFaikQ28HrxWWDU6a0j6zW0L/N+4rpZ5zdTWuf6QlBwGlsJufZuh/rajqt1Hx4JIZ6LaSqFg==}
 
-  js-yaml@4.3.2:
-    resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
+  js-yaml@4.3.3:
+    resolution: {integrity: sha512-Ba8qCsNXxvfnGJyExbqwstn5IFwq8XC2HkzWmJasttDy0B+wDPhZ6CfwcSpSUcgjChic8VBPQG0yumFhofT0rQ==}
     hasBin: true
 
   json-bigint@1.0.0:
@@ -1870,9 +1870,9 @@ packages:
     resolution: {integrity: sha512-EJ9yNAfjrIz2z7chbVlj4CD3HkPxXNPD6U6LzhKEfIFlRmEHtl7CN6C0qdPGL4hplTuj2wePPgIZN8aklE/2Og==}
     engines: {node: '>=16.0.0'}
 
-  xmlbuilder2@4.1.0:
-    resolution: {integrity: sha512-WnISm7eVpHIEssC9zcuY95mFCReeYARaT3Y0kvhyWaJXtTQzcQaOoCQeM4egqabkAPMWnxyCtiidMIaZubBLzQ==}
-    engines: {node: '>=20.0'}
+  xmlbuilder2@5.1.4:
+    resolution: {integrity: sha512-hq3wb8la1ZzZT4ZTSDDPBKChAYHFIaSVbj14DtDN8Bh68S6ZrZcvAByV+3FJgoZoVg4qLDOp/r9vKA3sNEmigQ==}
+    engines: {node: '>=22.0'}
 
   xpath@0.0.33:
     resolution: {integrity: sha512-NNXnzrkDrAzalLhIUc01jO2mOzXGXh1JwPgkihcLLzw98c0WgYDmmjSh1Kl3wzaxSVWMuA+fe0WTWOBDWCBmNA==}
@@ -2229,22 +2229,22 @@ snapshots:
 
   '@nodable/entities@3.1.0': {}
 
-  '@oozcitak/dom@3.0.1':
+  '@oozcitak/dom@5.2.2':
     dependencies:
-      '@oozcitak/infra': 3.0.1
-      '@oozcitak/url': 4.0.2
-      '@oozcitak/util': 11.0.3
+      '@oozcitak/infra': 4.0.0
+      '@oozcitak/url': 5.0.0
+      '@oozcitak/util': 12.0.0
 
-  '@oozcitak/infra@3.0.1':
+  '@oozcitak/infra@4.0.0':
     dependencies:
-      '@oozcitak/util': 11.0.3
+      '@oozcitak/util': 12.0.0
 
-  '@oozcitak/url@4.0.2':
+  '@oozcitak/url@5.0.0':
     dependencies:
-      '@oozcitak/infra': 3.0.1
-      '@oozcitak/util': 11.0.3
+      '@oozcitak/infra': 4.0.0
+      '@oozcitak/util': 12.0.0
 
-  '@oozcitak/util@11.0.3': {}
+  '@oozcitak/util@12.0.0': {}
 
   '@peculiar/asn1-cms@2.11.1':
     dependencies:
@@ -3178,7 +3178,7 @@ snapshots:
 
   jose@6.3.0: {}
 
-  js-yaml@4.3.2:
+  js-yaml@4.3.3:
     dependencies:
       argparse: 2.0.1
 
@@ -3778,13 +3778,13 @@ snapshots:
 
   xml-naming@0.3.1: {}
 
-  xmlbuilder2@4.1.0:
+  xmlbuilder2@5.1.4:
     dependencies:
-      '@oozcitak/dom': 3.0.1
-      '@oozcitak/infra': 3.0.1
-      '@oozcitak/url': 4.0.2
-      '@oozcitak/util': 11.0.3
-      js-yaml: 4.3.2
+      '@oozcitak/dom': 5.2.2
+      '@oozcitak/infra': 4.0.0
+      '@oozcitak/url': 5.0.0
+      '@oozcitak/util': 12.0.0
+      js-yaml: 4.3.3
 
   xpath@0.0.33: {}
 
