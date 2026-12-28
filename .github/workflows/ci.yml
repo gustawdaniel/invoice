@@ -41,13 +41,16 @@ jobs:
         working-directory: ./back
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v2
+      # pnpm version from packageManager in back/package.json
+      - uses: pnpm/action-setup@v4
         with:
-          version: 9
+          package_json_file: back/package.json
+      # the same steps and Node.js as in back/Dockerfile
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '26'
           cache: 'pnpm'
           cache-dependency-path: back/pnpm-lock.yaml
-      - run: pnpm install
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec prisma generate
       - run: pnpm test
