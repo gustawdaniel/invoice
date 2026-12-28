@@ -81,19 +81,18 @@ export function getFastify(): FastifyInstance {
                 return reply.unauthorized(getErrorMessage(error));
             }
 
-            if (isAdmin(request.routeOptions.config) && !effectiveRoles(request.user).includes('admin')) {
-                return reply.forbidden('You are not an admin');
-            }
-
             const requestedCompanyId = request.headers['x-company-id'];
-            const companyId = await resolveCompanyId(
+            const access = await resolveCompanyId(
                 request.user,
                 typeof requestedCompanyId === 'string' ? requestedCompanyId : undefined,
             );
-            if (!companyId) {
+            if (!access) {
                 return reply.forbidden('No access to this company');
             }
-            request.companyId = companyId;
+            if (isAdmin(request.routeOptions.config) && !effectiveRoles(access).includes('admin')) {
+                return reply.forbidden('You are not an admin');
+            }
+            request.companyId = access.companyId;
             request.livemode = request.headers['x-mode'] !== 'test';
         },
     );
