@@ -27,7 +27,7 @@ jobs:
           password: ${{ secrets.REGISTRY_PASSWORD }}
 
       - name: Build and Push Backend
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./back
           push: true
@@ -36,7 +36,7 @@ jobs:
           cache-to: type=gha,scope=backend,mode=max
 
       - name: Build and Push Frontend
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@v7
         with:
           context: ./web
           push: true
