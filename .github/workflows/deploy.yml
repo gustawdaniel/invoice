@@ -64,7 +64,7 @@ jobs:
           target: "/root/openinvoice.in/"
 
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
+        uses: appleboy/ssh-action@v1.2.5
         env:
           REGISTRY: ${{ env.REGISTRY }}
           REGISTRY_USER: ${{ secrets.REGISTRY_USER }}
