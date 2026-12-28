@@ -89,7 +89,7 @@ export default function indexRoute(
     server.post('/logout', SECRET, logout);
     server.get('/me', SECRET, getMe);
     server.put<PutMeBody>('/me', SECRET, putMe);
-    server.post<{ Body: { credential: string } }>('/google-verify', PUBLIC, googleVerify)
+    server.post<{ Body: { credential: string } }>('/google-verify', {...PUBLIC, bodyLimit: 64 * 1024}, googleVerify)
 
     // exchange rates
     server.get('/exchange-rates', SECRET, listExchangeRates);
