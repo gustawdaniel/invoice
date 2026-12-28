@@ -3,6 +3,7 @@ import {getCurrency} from "../../helpers/getCurrency";
 import {getLanguage} from "../../helpers/getLanguage";
 import {getPaymentForm} from "../../helpers/getPaymentForm";
 import {prisma} from "../../db";
+import {ownsClient} from "../../helpers/ownsClient";
 import {getUnit} from "../../helpers/getUnit";
 import {getVatRate} from "../../helpers/getVatRate";
 import {z} from "zod";
@@ -54,6 +55,7 @@ export const updateInvoice = async (
     if(!id) return reply.badRequest('No id');
 
     const newInvoicePayload = UpdateInvoiceSchema.parse(req.body);
+    if (!await ownsClient(companyId, newInvoicePayload.clientId)) return reply.badRequest('Client not found in this company');
 
     const items = newInvoicePayload.items.map(item => ({
         ...item,

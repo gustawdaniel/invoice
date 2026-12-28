@@ -21,9 +21,10 @@ export const googleVerify = async (
             audience: config.GOOGLE_CLIENT_ID,
         });
         const payload = ticket.getPayload();
-        console.log("payload", payload);
         if (!payload) throw new Error(`No payload`);
         if (!payload.email) throw new Error(`User without email`)
+        // accounts and the admin role are given by email, so Google must have checked it belongs to this person
+        if (!payload.email_verified) return reply.forbidden('The email of this Google account is not verified');
 
         let user = await prisma.users.findUnique({
             where: {
