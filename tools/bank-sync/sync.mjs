@@ -1,6 +1,6 @@
 // Copies operations of chosen bank accounts from VaultTrack to openinvoice. It talks to the public MCP server of each, so
 // neither knows about the other, and with this program off both work as before.
-import {plan} from './plan.mjs';
+import {fromBank, plan} from './plan.mjs';
 
 function client(url, key) {
     let id = 0;
@@ -33,7 +33,7 @@ export async function sync(config, keys, {apply = false, today = new Date().toIS
 
     // only the accounts from the list are ever asked for; card payments that are not booked yet can still change, so they wait a week
     const answer = await vaulttrack('query', {sql: `SELECT t.id, t.account_id, a.name AS account_name, a.currency, t.amount,
-        COALESCE(t.booking_date, t.date) AS date, t.category, t.payee, t.memo
+        COALESCE(t.booking_date, t.date) AS date, t.category, t.payee, t.memo, t.external_id, t.data_json
         FROM transactions t JOIN accounts a ON a.id = t.account_id
         WHERE t.account_id IN (${config.accounts.map((a) => `'${a.id}'`).join(',')})
           AND COALESCE(t.booking_date, t.date) >= '${config.from}'
@@ -44,7 +44,7 @@ export async function sync(config, keys, {apply = false, today = new Date().toIS
     if (found.length >= 2000) throw new Error('2000 operations or more: move "from" forward');
 
     const accounts = new Map(config.accounts.map((a) => [a.id, a]));
-    const rows = found.map((r) => {
+    const rows = found.filter(fromBank).map((r) => {
         const target = accounts.get(r.account_id);
         if (r.currency !== target.currency) throw new Error(`${r.account_name} is in ${r.currency}, the config says ${target.currency}`);
         return {...r, payee: r.payee ?? '', memo: r.memo ?? '', bank: target.bank, account: target.account};
@@ -68,6 +68,6 @@ export async function sync(config, keys, {apply = false, today = new Date().toIS
             await openinvoice('upsert_bank_transactions', {company_id, transactions: added.slice(i, i + 500)});
         }
     }
-    return {enabled: true, read: rows.length, added,
+    return {enabled: true, read: rows.length, added, skipped: found.filter((r) => !fromBank(r)),
         invoices: Object.fromEntries(invoices.map((inv) => [inv.id, inv.number]))};
 }

@@ -6,6 +6,7 @@ It uses the public MCP server of each, so neither app knows about the other: tur
 - An operation already in the books is skipped, also one typed in by hand (same account and amount, at most 3 days apart).
 - A payment naming an issued invoice, or from its client, for the exact unpaid amount: the invoice is marked as paid.
 - Transfers between own accounts and the categories you map are booked as `auto`. Everything else waits in `review`.
+- A row typed in by hand in VaultTrack that no bank confirmed is left out and reported.
 - It only adds. What is in the books already is never changed or deleted.
 
 `sync(config, keys, {apply})` in `sync.mjs`; without `apply` it only returns what it would add. Config:

@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {missing, paidInvoice, plan} from './plan.mjs';
+import {fromBank, missing, paidInvoice, plan} from './plan.mjs';
 
 const row = (o) => ({id: 'a1', bank: 'x', account: 'Main', currency: 'PLN', date: '2026-03-10', amount: 100, payee: '', memo: '', category: '', ...o});
 const booked = (o) => ({externalId: 'manual:1', account: 'Main', currency: 'PLN', date: '2026-03-10', amount: 100, ...o});
 const invoice = (o) => ({id: 'i1', number: '0002/03/2026', issueDate: '2026-03-01', currency: 'PLN', paid: 0, livemode: true, ksefNumber: 'k',
     client: {name: 'Example Bakery Anna Nowak'}, items: [{quantity: 1, priceNet: 100, vat: {value: 0}}], ...o});
 const context = {invoices: [invoice()], ownAccounts: ['Company savings'], categories: {'Fees:Account': 'bank_fee'}};
+
+test('rows typed in by hand are left out, unless a bank confirmed them', () => {
+    assert.equal(fromBank({external_id: null, data_json: '{"sources":[{"kind":"manual"}]}'}), false);
+    assert.equal(fromBank({external_id: null, data_json: null}), false);
+    assert.equal(fromBank({external_id: 'bank:1'}), true);
+    assert.equal(fromBank({external_id: null, data_json: '{"sources":[{"kind":"manual"},{"kind":"bank-api"}]}'}), true);
+});
 
 test('a second run and an operation typed in by hand add nothing', () => {
     assert.equal(missing([row()], [booked({externalId: 'vaulttrack:a1', amount: 999})]).length, 0);

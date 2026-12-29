@@ -6,6 +6,13 @@ const grosze = (n) => Math.round(n * 100);
 const words = (s) => (s ?? '').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '')
     .replace(/[^a-z0-9]+/g, ' ').trim();
 
+// A row typed in by hand in VaultTrack can be an estimate and change later; the books take only what a bank reported
+export function fromBank(row) {
+    if (row.external_id) return true;
+    const {sources = []} = JSON.parse(row.data_json || '{}');
+    return sources.some((s) => s.kind === 'bank-api');
+}
+
 export const externalId = (row) => `vaulttrack:${row.id}`;
 
 // Operations not in the books yet. One already there under another id (typed in by hand, loaded from a statement) is
