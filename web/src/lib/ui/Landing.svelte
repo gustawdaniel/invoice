@@ -85,9 +85,10 @@
 	<meta name="description" content="Free, open source invoicing for Polish KSeF and international clients. AI agents draft invoices through MCP, you approve with one key. Keyboard first, with a test mode on KSeF DEMO." />
 </svelte:head>
 
-{#snippet shot(name: string, alt: string, w = 2880, h = 1800, eager = false)}
+{#snippet shot(name: string, alt: string, w = 2880, h = 1800)}
+	<!-- lazy also keeps the browser from loading the variants hidden by the theme -->
 	{#each ['light', 'dark', 'hacker'] as variant (variant)}
-		<img src="/landing/{name}-{variant}.webp" {alt} width={w} height={h} loading={eager ? 'eager' : 'lazy'} class="shot-{variant} h-auto w-full" />
+		<img src="/landing/{name}-{variant}.webp" {alt} width={w} height={h} loading="lazy" class="shot-{variant} h-auto w-full" />
 	{/each}
 {/snippet}
 
@@ -127,7 +128,7 @@
 
 		<section class="mx-auto max-w-6xl px-4 sm:px-6" aria-label="Screenshot of the invoice list">
 			<div class="overflow-hidden rounded-xl border border-line shadow-[0_30px_80px_-20px_rgba(0,0,0,0.25)]">
-				{@render shot('invoices', 'Invoice list with a request from an agent waiting for approval', 2880, 1800, true)}
+				{@render shot('invoices', 'Invoice list with a request from an agent waiting for approval', 2880, 1800)}
 			</div>
 			<p class="mt-3 text-center text-xs text-faint">Sample data. Every company, client and number on this page is made up.</p>
 		</section>

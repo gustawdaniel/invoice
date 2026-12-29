@@ -5,6 +5,7 @@ import fastify, {
 } from "fastify";
 import {config} from "./config";
 import indexRoute from "./routes/index.route";
+import compress from '@fastify/compress';
 import cors from '@fastify/cors';
 import fastifySensible from '@fastify/sensible';
 import { FastifyRouteConfig } from 'fastify/types/route';
@@ -43,6 +44,8 @@ export function getFastify(): FastifyInstance {
         bodyLimit: 100 * 1048576,
     });
 
+    // lists are hundreds of kB of JSON, on a slow connection they took over ten seconds uncompressed
+    server.register(compress, {encodings: ['gzip']});
     server.register(cors, {});
     server.register(fastifySensible);
 
