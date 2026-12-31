@@ -32,6 +32,22 @@ const prisma = vi.hoisted(() => ({
     },
 }));
 
+vi.mock('./config', () => ({
+    config: {
+        NODE_ENV: 'test',
+        JWT_SECRET: 'only-for-this-test-secret-value',
+        ADMIN_EMAILS: [],
+        SPACE_ENDPOINT: 'x.test',
+        SPACE_REGION: 'x',
+        SPACE_ACCESS_KEY: 'x',
+        SPACE_SECRET_KEY: 'x',
+        SPACE_BUCKET: 'x',
+        MONGO_URI: 'mongodb://localhost/test',
+        GOOGLE_CLIENT_ID: 'x',
+        GOOGLE_CLIENT_SECRET: 'x',
+        EXCHANGE_RATES_API_TOKEN: 'x',
+    },
+}));
 vi.mock('./db', () => ({prisma}));
 vi.mock('./services/s3', () => ({
     getObject: vi.fn(async () => ({Body: Buffer.from('<root/>')})),
