@@ -31,11 +31,11 @@ function tokenPayload(user: UserProjection): JWTPayload {
 }
 
 export function tokenizeUser(user: UserProjection): string {
-  return jwt.sign(tokenPayload(user), jwtKey);
+  return jwt.sign(tokenPayload(user), jwtKey, {algorithm: 'HS256'});
 }
 
 export function verifyToken(token: string):  UserProjection {
-  const payload = jwt.verify(token, jwtKey) as  JWTPayload;
+  const payload = jwt.verify(token, jwtKey, {algorithms: ['HS256'], issuer}) as JWTPayload;
 
   return {
     id: payload.sub,

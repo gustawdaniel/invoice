@@ -4,6 +4,7 @@ import {prisma} from "../../db";
 import {COST_CATEGORIES, STATUSES, TRANSACTION_KINDS} from "../../services/books/kinds";
 import {FILING_STATUSES} from "../../services/books/filings";
 import {companyBooks} from "../../services/books/companyLedger";
+import {ownsCosts, ownsInvoice} from "../../helpers/ownsCompanyRecords";
 
 // the bookkeeping of the selected company: bank operations and purchase documents
 
@@ -33,6 +34,12 @@ export const classifyTransaction = async (req: FastifyRequest<ClassifyTransactio
     const body = ClassificationSchema.parse(req.body);
     const transaction = await prisma.bankTransactions.findFirst({where: {id: req.params.id, companyId: req.companyId}});
     if (!transaction) return reply.notFound('Transaction not found');
+    if (body.invoiceId && !(await ownsInvoice(req.companyId, body.invoiceId))) {
+        return reply.badRequest('Invoice not found in this company');
+    }
+    if (body.costIds?.length && !(await ownsCosts(req.companyId, body.costIds))) {
+        return reply.badRequest('Cost not found in this company');
+    }
     const updated = await prisma.bankTransactions.update({
         where: {id: transaction.id},
         data: {...body, status: body.status ?? 'confirmed'},

@@ -58,10 +58,23 @@
 		if (shown.length) selectedId = shown[Math.min(shown.length - 1, Math.max(0, next))].id;
 	};
 
-	async function openOriginal(documentId: string) {
+	const INLINE_MIME = new Set(['application/pdf', 'image/png', 'image/jpeg', 'image/webp']);
+
+	async function openOriginal(documentId: string, file?: string) {
 		try {
 			const blob = await apiDownload(`/documents/${documentId}/file`);
-			window.open(URL.createObjectURL(blob), '_blank');
+			const mime = blob.type.split(';')[0].trim().toLowerCase();
+			const objectUrl = URL.createObjectURL(blob);
+			if (INLINE_MIME.has(mime)) {
+				window.open(objectUrl, '_blank', 'noopener,noreferrer');
+				setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+			} else {
+				const anchor = document.createElement('a');
+				anchor.href = objectUrl;
+				anchor.download = file?.split('/').pop() || 'document';
+				anchor.click();
+				setTimeout(() => URL.revokeObjectURL(objectUrl), 10_000);
+			}
 		} catch (error) {
 			toasts.error('Could not open the original', error);
 		}
@@ -194,7 +207,7 @@
 				<div>
 					<h3 class="label-caps mb-1">Original</h3>
 					{#if selected.documentId}
-						<button class="btn mb-1 w-full justify-center text-xs" onclick={() => openOriginal(selected.documentId!)}>Open the original</button>
+						<button class="btn mb-1 w-full justify-center text-xs" onclick={() => openOriginal(selected.documentId!, selected.file)}>Open the original</button>
 					{/if}
 					{#if selected.file}<p class="font-mono text-xs break-all text-muted">{selected.file}</p>{/if}
 				</div>

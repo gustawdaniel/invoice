@@ -6,11 +6,14 @@ import {deleteObject, getObject, putPrivateObject} from '../../services/s3';
 import {DOCUMENT_KINDS} from '../../services/documents/kinds';
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
-const ALLOWED_MIME = new Set([
+const INLINE_MIME = new Set([
     'application/pdf',
     'image/png',
     'image/jpeg',
     'image/webp',
+]);
+const ALLOWED_MIME = new Set([
+    ...INLINE_MIME,
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
 ]);
 
@@ -203,8 +206,12 @@ export const downloadDocument = async (
     const object = await getObject(document.storageKey);
     if (!object.Body) return reply.notFound('File not found');
     const filename = encodeURIComponent(document.fileName || 'document');
+    const mime = document.mimeType || 'application/octet-stream';
+    const disposition = INLINE_MIME.has(mime) ? 'inline' : 'attachment';
     return reply
-        .header('Content-Type', document.mimeType || 'application/octet-stream')
-        .header('Content-Disposition', `inline; filename="${filename}"; filename*=UTF-8''${filename}`)
+        .header('Content-Type', mime)
+        .header('X-Content-Type-Options', 'nosniff')
+        .header('Content-Security-Policy', 'sandbox')
+        .header('Content-Disposition', `${disposition}; filename="${filename}"; filename*=UTF-8''${filename}`)
         .send(object.Body);
 };

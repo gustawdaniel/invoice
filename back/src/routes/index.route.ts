@@ -50,7 +50,7 @@ import {
     getBooks,
     type GetBooksRoute,
 } from "../controllers/books/books";
-import { mcp } from "../controllers/agents/mcp";
+import { mcp, mcpAuthHook } from "../controllers/agents/mcp";
 import {
     addDocument,
     deleteDocument,
@@ -148,7 +148,7 @@ export default function indexRoute(
     server.get('/agent-keys', SECRET, listAgentKeys);
     server.post<AddAgentKeyRoute>('/agent-keys', SECRET, addAgentKey);
     server.delete<DeleteAgentKeyRoute>('/agent-keys/:id', SECRET, deleteAgentKey);
-    server.all('/mcp', {...PUBLIC, bodyLimit: 12 * 1024 * 1024}, mcp);
+    server.all('/mcp', {...PUBLIC, bodyLimit: 12 * 1024 * 1024, onRequest: mcpAuthHook}, mcp);
 
     // admin
     server.get('/admin/companies', ADMIN, listAllCompanies);

@@ -3,6 +3,20 @@ import {StreamableHTTPServerTransport} from "@modelcontextprotocol/sdk/server/st
 import {findAgentKey, looksLikeAgentKey} from "../../services/agents/agentKeys";
 import {createMcpServer} from "../../services/agents/mcpServer";
 
+// Authenticate /mcp in onRequest so unauthenticated requests are rejected before Fastify parses a large JSON body.
+export const mcpAuthHook = async (req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | void> => {
+    if (req.method !== 'POST') {
+        return reply.code(405).header('allow', 'POST').send({error: 'Use POST, this MCP server is stateless'});
+    }
+
+    const token = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim() ?? '';
+    const key = looksLikeAgentKey(token) ? await findAgentKey(token) : null;
+    if (!key) {
+        return reply.code(401).send({error: 'Agent key required: Authorization: Bearer oi_... (create one in the app settings)'});
+    }
+    req.agentKey = key;
+};
+
 // MCP endpoint for AI agents (stateless streamable HTTP). Authenticated only with agent keys
 // ("Authorization: Bearer oi_..."), app login tokens are not accepted here.
 export const mcp = async (req: FastifyRequest, reply: FastifyReply): Promise<FastifyReply | void> => {
@@ -10,8 +24,11 @@ export const mcp = async (req: FastifyRequest, reply: FastifyReply): Promise<Fas
         return reply.code(405).header('allow', 'POST').send({error: 'Use POST, this MCP server is stateless'});
     }
 
-    const token = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim() ?? '';
-    const key = looksLikeAgentKey(token) ? await findAgentKey(token) : null;
+    let key = req.agentKey;
+    if (!key) {
+        const token = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim() ?? '';
+        key = (looksLikeAgentKey(token) ? await findAgentKey(token) : null) ?? undefined;
+    }
     if (!key) {
         return reply.code(401).send({error: 'Agent key required: Authorization: Bearer oi_... (create one in the app settings)'});
     }

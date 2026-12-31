@@ -6,8 +6,9 @@
 	# no other site may show the app in a frame and trick the user into a click, e.g. "send to KSeF"
 	header {
 		Content-Security-Policy "frame-ancestors 'none'; base-uri 'self'; object-src 'none'"
-		X-Content-Type-Options nosniff
-		Referrer-Policy strict-origin-when-cross-origin
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		X-Frame-Options "DENY"
 	}
 
 	# hashed assets never change

@@ -25,6 +25,8 @@ export const syncExchangeRate = async (
 
     if(todayExchangeRate) return reply.send(todayExchangeRate);
 
+    // exchangeratesapi.io free tier is HTTP-only (HTTPS returns https_access_restricted);
+    // keep http until upgraded to a paid tier or migrated to an HTTPS provider (e.g. Frankfurter/NBP).
     const protocol = 'http';
     const path = 'api.exchangeratesapi.io/v1/latest';
     const exchangeToken = config.EXCHANGE_RATES_API_TOKEN;

@@ -24,6 +24,7 @@ import {companyBooks, companyLedger} from "../books/companyLedger";
 import {companyJpk} from "../books/companyJpk";
 import {ACCOUNTS} from "../books/accounts";
 import {DOCUMENT_KINDS, DOCUMENT_MAX_BYTES, DOCUMENT_MIME} from "../documents/kinds";
+import {ownsCosts, ownsDocument, ownsDocuments, ownsInvoice} from "../../helpers/ownsCompanyRecords";
 
 // What an agent (MCP client with an agent key) may do on behalf of its user. Agents prepare data; anything that
 // reaches production KSeF is only a request, the human sends it from the app. Agents cannot connect or disconnect
@@ -370,6 +371,12 @@ export function createMcpServer(ctx: AgentContext): McpServer {
         await requireCompany(ctx, company_id);
         let created = 0, updated = 0, kept = 0;
         for (const t of transactions) {
+            if (t.invoice_id && !(await ownsInvoice(company_id, t.invoice_id))) {
+                throw new Error(`${t.external_id}: invoice ${t.invoice_id} is not in this company`);
+            }
+            if (t.cost_ids?.length && !(await ownsCosts(company_id, t.cost_ids))) {
+                throw new Error(`${t.external_id}: a cost is not in this company`);
+            }
             const key = {companyId_externalId: {companyId: company_id, externalId: t.external_id}};
             const current = await prisma.bankTransactions.findUnique({where: key, select: {status: true}});
             const facts = {bank: t.bank, account: t.account, date: t.date, amount: t.amount, currency: t.currency,
@@ -430,6 +437,12 @@ export function createMcpServer(ctx: AgentContext): McpServer {
             const current = await prisma.bankTransactions.findFirst({where: {id: item.id, companyId: company_id}});
             if (!current) throw new Error(`Transaction ${item.id} not found in this company`);
             if (current.status === 'confirmed' && !override_confirmed) { kept++; continue; }
+            if (item.invoice_id && !(await ownsInvoice(company_id, item.invoice_id))) {
+                throw new Error(`Transaction ${item.id}: invoice ${item.invoice_id} is not in this company`);
+            }
+            if (item.cost_ids?.length && !(await ownsCosts(company_id, item.cost_ids))) {
+                throw new Error(`Transaction ${item.id}: a cost is not in this company`);
+            }
             await prisma.bankTransactions.update({
                 where: {id: current.id},
                 data: {kind: item.kind, status: item.status, invoiceId: item.invoice_id, costIds: item.cost_ids, note: item.note},
@@ -472,6 +485,9 @@ export function createMcpServer(ctx: AgentContext): McpServer {
         await requireCompany(ctx, company_id);
         const ids: Record<string, string> = {};
         for (const c of costs) {
+            if (c.document_id && !(await ownsDocument(company_id, c.document_id))) {
+                throw new Error(`${c.external_id}: document ${c.document_id} is not in this company`);
+            }
             const key = {companyId_externalId: {companyId: company_id, externalId: c.external_id}};
             const current = await prisma.costs.findUnique({where: key, select: {status: true}});
             const facts = {supplierName: c.supplier_name, supplierTin: c.supplier_tin, supplierCountry: c.supplier_country,
@@ -554,9 +570,8 @@ export function createMcpServer(ctx: AgentContext): McpServer {
             const externalId = `${f.kind}:${f.period}`;
             const data = {kind: f.kind, period: f.period, authority: f.authority, dueDate: f.due_date, status: f.status,
                 filedAt: f.filed_at, reference: f.reference, amount: f.amount, note: f.note, documentIds: f.document_ids};
-            if (f.document_ids?.length) {
-                const found = await prisma.documents.count({where: {companyId: company_id, id: {in: f.document_ids}}});
-                if (found !== f.document_ids.length) throw new Error(`${externalId}: a document is not in this company`);
+            if (f.document_ids?.length && !(await ownsDocuments(company_id, f.document_ids))) {
+                throw new Error(`${externalId}: a document is not in this company`);
             }
             await prisma.filings.upsert({
                 where: {companyId_externalId: {companyId: company_id, externalId}},
@@ -613,6 +628,9 @@ export function createMcpServer(ctx: AgentContext): McpServer {
             const key = {companyId_externalId: {companyId: company_id, externalId: e.external_id}};
             const current = await prisma.journalEntries.findUnique({where: key, select: {status: true}});
             if (current?.status === 'confirmed' && !override_confirmed) { kept++; continue; }
+            if (e.document_id && !(await ownsDocument(company_id, e.document_id))) {
+                throw new Error(`${e.external_id}: document ${e.document_id} is not in this company`);
+            }
             const data = {date: e.date, kind: e.kind, description: e.description,
                 lines: e.lines.map((l) => ({account: l.account, debit: l.debit, credit: l.credit, ref: l.ref ?? null})),
                 documentId: e.document_id, status: e.status ?? 'auto', note: e.note ?? ''};

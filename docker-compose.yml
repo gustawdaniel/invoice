@@ -3,7 +3,7 @@ services:
     image: registry.preciselab.space/open-invoice-backend:latest
     build: ./back
     ports:
-      - "8493:5000"
+      - "127.0.0.1:8493:5000"
     environment:
       - NODE_ENV=production
       - PORT=5000
@@ -29,7 +29,7 @@ services:
         - VITE_API_URL
         - VITE_GOOGLE_CLIENT_ID=244384199602-sqhor9mc08tkl3gkd71k9c46rq38msdd.apps.googleusercontent.com
     ports:
-      - "7482:80"
+      - "127.0.0.1:7482:80"
     depends_on:
       - backend
     restart: always

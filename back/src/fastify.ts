@@ -9,12 +9,14 @@ import compress from '@fastify/compress';
 import cors from '@fastify/cors';
 import fastifySensible from '@fastify/sensible';
 import { FastifyRouteConfig } from 'fastify/types/route';
+import { ZodError } from 'zod';
 
 import { TokenPayload } from './types/auth';
 import {verifyToken} from "./helpers/tokenize";
 import {getErrorMessage} from "./helpers/getErrorMessage";
 import {resolveCompanyId} from "./helpers/resolveCompanyId";
 import {effectiveRoles} from "./helpers/roles";
+import type {findAgentKey} from "./services/agents/agentKeys";
 
 declare module 'fastify' {
     interface FastifyRequest {
@@ -23,6 +25,8 @@ declare module 'fastify' {
         companyId: string;
         // false in test mode (x-mode: test header): test invoices only, KSeF DEMO instead of production
         livemode: boolean;
+        // populated by mcpAuthHook on /mcp before body parsing
+        agentKey?: NonNullable<Awaited<ReturnType<typeof findAgentKey>>>;
     }
 }
 
@@ -41,13 +45,53 @@ function isAdmin(config: FastifyRouteConfig): boolean {
 export function getFastify(): FastifyInstance {
     const server = fastify({
         logger: config.NODE_ENV === 'development',
-        bodyLimit: 100 * 1048576,
+        bodyLimit: 2 * 1048576,
     });
 
     // lists are hundreds of kB of JSON, on a slow connection they took over ten seconds uncompressed
     server.register(compress, {encodings: ['gzip']});
-    server.register(cors, {});
+    server.register(cors, {
+        origin: config.NODE_ENV === 'production'
+            ? ['https://openinvoice.in']
+            : [/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/],
+    });
     server.register(fastifySensible);
+
+    server.addHook('onSend', async (_request, reply, payload) => {
+        reply.header('X-Content-Type-Options', 'nosniff');
+        return payload;
+    });
+
+    server.setErrorHandler((error, request, reply) => {
+        if (error instanceof ZodError) {
+            return reply.code(400).send({
+                statusCode: 400,
+                error: 'Bad Request',
+                message: 'Invalid request data',
+            });
+        }
+        const statusCode =
+            typeof (error as { statusCode?: unknown }).statusCode === 'number' &&
+            (error as { statusCode: number }).statusCode >= 400 &&
+            (error as { statusCode: number }).statusCode < 600
+                ? (error as { statusCode: number }).statusCode
+                : 500;
+        if (statusCode >= 500) {
+            request.log.error(error);
+            if (config.NODE_ENV === 'production') {
+                return reply.code(statusCode).send({
+                    statusCode,
+                    error: 'Internal Server Error',
+                    message: 'Internal server error',
+                });
+            }
+        }
+        return reply.code(statusCode).send({
+            statusCode,
+            error: (error as { name?: string }).name || 'Error',
+            message: getErrorMessage(error),
+        });
+    });
 
     server.addHook(
         'onRequest',
@@ -63,8 +107,7 @@ export function getFastify(): FastifyInstance {
             const authHeader = request.headers.authorization;
 
             if (typeof authHeader !== 'string') {
-                reply.unauthorized('No Authorization header');
-                return;
+                return reply.unauthorized('No Authorization header');
             }
 
             const token: string = String(authHeader)
@@ -73,8 +116,7 @@ export function getFastify(): FastifyInstance {
 
             // If there is no header
             if (!token) {
-                reply.unauthorized('Token is empty');
-                return;
+                return reply.unauthorized('Token is empty');
             }
 
             // Add the secret to the request object
