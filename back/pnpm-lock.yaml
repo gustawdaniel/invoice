@@ -41,7 +41,7 @@ importers:
         specifier: ^1.11.23
         version: 1.11.23
       fastify:
-        specifier: ^5.12.8
+        specifier: ^5.12.10
         version: 5.12.10
       google-auth-library:
         specifier: ^9.15.1
